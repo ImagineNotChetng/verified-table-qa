@@ -7,12 +7,15 @@ Rules (kept simple on purpose, so you can explain them):
 """
 from __future__ import annotations
 
+import math
 import re
 
 _NUM = re.compile(r"^[-+]?\d+(?:\.\d+)?$")
 
 
 def _fmt_number(v: float) -> str:
+    if not math.isfinite(v):
+        return "null"
     v = round(v, 2)
     if v == int(v):
         return str(int(v))
@@ -25,8 +28,6 @@ def normalize(x) -> str:
     if isinstance(x, bool):
         return str(x).lower()
     if isinstance(x, (int, float)):
-        if x != x:  # NaN
-            return "null"
         return _fmt_number(float(x))
     s = re.sub(r"\s+", " ", str(x)).strip().lower().strip("\"'")
     t = s.replace(",", "")

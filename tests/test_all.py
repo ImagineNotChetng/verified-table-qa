@@ -37,6 +37,8 @@ def test_scoring():
     assert normalize(3.0) == "3" and normalize(2.456) == "2.46"
     assert normalize("  Paris ") == "paris"
     assert normalize(None) == "null"
+    for value in (float("inf"), float("-inf"), float("nan")):
+        assert normalize(value) == "null"
     assert same_answer(["1", "2"], ["2", "1", "1"])
     assert not same_answer(["1"], ["1", "2"])
     assert rows_to_answer([(1, "A"), (2.0, None)]) == ["1", "a", "2", "null"]
