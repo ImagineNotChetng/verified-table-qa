@@ -118,9 +118,18 @@ def test_stats():
     x = np.array([1, 0, 1, 1, 0, 1, 1, 1, 0, 1], dtype=float)
     lo, hi = bootstrap_ci(np.mean, x, n_boot=500, seed=1)
     assert lo <= x.mean() <= hi
+    assert (lo, hi) == bootstrap_ci(np.mean, x, n_boot=500, seed=1)
+    assert bootstrap_ci(np.mean, [4.0, 4.0, 4.0], n_boot=50) == (4.0, 4.0)
+    empty_lo, empty_hi = bootstrap_ci(np.mean, [], n_boot=50)
+    assert np.isnan(empty_lo) and np.isnan(empty_hi)
+
     assert auroc([0.9, 0.8, 0.2, 0.1], [1, 1, 0, 0]) == 1.0
     assert auroc([0.1, 0.2, 0.8, 0.9], [1, 1, 0, 0]) == 0.0
     assert auroc([0.5, 0.5, 0.5, 0.5], [1, 0, 1, 0]) == 0.5
+    # Three winning pairs and one tied pair (half credit).
+    assert auroc([0.1, 0.5, 0.5, 0.9], [0, 1, 0, 1]) == 0.875
+    assert np.isnan(auroc([0.1, 0.9], [1, 1]))
+    assert np.isnan(auroc([0.1, 0.9], [0, 0]))
 
 
 def _run(tmp, **kw):
