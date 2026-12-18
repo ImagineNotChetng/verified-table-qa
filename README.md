@@ -118,6 +118,21 @@ python run.py --dataset mini --backend mock --n 30 --out results/demo_mock   # f
 
 A mock run prints a **MOCK RUN** warning. Its numbers are meaningless and must never be quoted.
 
+### Try one table offline
+
+After installing the requirements, run [the tiny table example](examples/tiny_table.py)
+from the repository root. It uses three fictional fruit prices and checks
+the query result against the expected answer without starting a model.
+
+```sh
+python -m examples.tiny_table
+```
+
+```text
+Which fruit has the lowest price?
+Answer: plum
+```
+
 ### Reproduce the real runs
 
 ```bash
