@@ -42,15 +42,21 @@ def extract_sql(text: str) -> str:
 def parse_direct(text: str):
     """Pull the list of answer values out of the model's JSON reply."""
     text = strip_thinking(text)
-    m = re.search(r"\{.*\}", text, flags=re.S)
-    if m:
+    decoder = json.JSONDecoder()
+    start = text.find("{")
+    while start != -1:
         try:
-            value = json.loads(m.group(0)).get("answer", [])
+            payload, end = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            start = text.find("{", start + 1)
+            continue
+        if "answer" in payload:
+            value = payload["answer"]
             if not isinstance(value, list):
                 value = [value]
             return [normalize(v) for v in value]
-        except (ValueError, AttributeError):
-            pass
+        # Do not pick up a nested answer from an unrelated JSON object.
+        start = text.find("{", end)
     line = text.strip().splitlines()[-1] if text.strip() else ""
     return [normalize(line)] if line else []
 
