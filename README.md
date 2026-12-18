@@ -81,7 +81,25 @@ Wall-clock time and token usage were **not recorded**, so no speed comparison is
 | C | **Vote**: majority answer of 3 queries | yes |
 | D | **Vote + abstain**: answer only if confident | only when confident |
 
-Sanity checks (`vtqa/verify.py`): a "how many" question must return exactly one number (`type_mismatch`); a text answer must occur in a table cell (`ungrounded`); an empty or null result cannot vote. A query that crashes still counts in the denominator, so a model that often writes broken SQL loses confidence.
+### How an answer earns a vote
+
+[Scoring](vtqa/scoring.py) flattens every row into cells, normalizes each value and compares **sets**.
+Order and duplicates disappear. For example, `["New York", "Paris", "Paris"]` matches
+`["paris", "  NEW   YORK  "]`. Text is lowercased, whitespace is collapsed and surrounding
+quotes are stripped. Numeric strings lose thousands separators and numbers are rounded to
+two decimal places, so `"1,234.567"` matches `1234.57`. A missing value becomes `"null"`.
+
+[Verification](vtqa/verify.py) ignores failed queries, empty results and answers containing
+only nulls. The most frequent answer wins (first seen on a tie). Confidence starts at its
+vote count divided by **all** attempts. Two matching queries and one failed query give
+`2 / 3 = 0.6667`. With the default threshold of `0.66`, the system answers. One vote out
+of three gives `0.3333`, so it abstains. No valid queries give zero confidence.
+
+A sanity flag halves confidence once. For example, three votes for `"many"` on a
+"how many" question give `0.5` because a count must be a single number. For other
+questions, text must occur in a normalized cell. The check accepts substrings, so
+`"york"` passes for a cell containing `"new york"` even if the answer is incomplete.
+Numbers can be computed and skip this check. Agreement alone cannot establish correctness.
 
 ---
 
@@ -115,14 +133,35 @@ Never put a key in the code or in Git. Free-tier limits change, so add `--sleep 
 
 Rebuild a report (for example with another threshold): `python -m vtqa.report results/wikitq_gemini 0.99`.
 
+### Environment and model selection
+
+The experiment reads the key for the selected preset. The model and other run settings
+come from command-line options. With `--backend mock`, no key or model is required.
+
+| Environment variable | Used by | Default when unset or empty |
+|---|---|---|
+| `OLLAMA_API_KEY` | `--preset ollama` | `ollama` |
+| `GROQ_API_KEY` | `--preset groq` | No key, the run stops |
+| `GEMINI_API_KEY` | `--preset gemini` | No key, the run stops |
+| `OPENROUTER_API_KEY` | `--preset openrouter` | No key, the run stops |
+| Name passed to `--api-key-env` | Custom server or override of a preset's key variable | Empty without a preset, otherwise the preset fallback above |
+| `VTQA_ONLINE` | `python tests/test_all.py` only | Online download test skipped unless set to `1` |
+
+For a local model, run `python run.py --preset ollama --model qwen2.5-coder:7b` with that
+model installed. For a custom server, use `--base-url`, `--model` and, if needed,
+`--api-key-env MY_KEY`. Pass the variable name to the flag and keep its value in your environment.
+
 ### Main options
 
 | Option | Default | Meaning |
 |---|---|---|
+| `--backend` | Provider mode | Use the configured server by default or `mock` for offline runs |
 | `--dataset` | `mini` | `mini` (synthetic) or `wikitq` (real) |
 | `--n`, `--seed` | 60, 7 | number of questions, sampling seed |
 | `--preset` / `--base-url`, `--model` | none | `ollama`, `groq`, `gemini`, `openrouter` or your own server |
 | `--k`, `--tau` | 3, 0.66 | queries per question, confidence threshold (choose before looking) |
+| `--no-samples` | off | omit sample rows from the prompt |
+| `--mock-error-rate` | 0.35 | simulated error rate with the mock backend |
 | `--skip-direct` | off | skip the direct baseline to save calls |
 | `--max-table-rows` | 60 | WikiTQ: skip longer tables |
 | `--sleep` | 0 | seconds to wait after each call |
