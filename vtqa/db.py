@@ -104,7 +104,9 @@ def safe_execute(conn: sqlite3.Connection, sql: str, timeout_s: float = 3.0, max
     conn.set_progress_handler(lambda: 1 if time.time() > deadline else 0, 20000)
     try:
         cur = conn.execute(text)
-        rows = cur.fetchmany(max_rows)
+        rows = cur.fetchmany(max_rows + 1)
+        if len(rows) > max_rows:
+            return ExecResult(False, [], f"query returned more than max_rows ({max_rows})")
         return ExecResult(True, rows, "")
     except (sqlite3.Error, sqlite3.Warning) as e:
         return ExecResult(False, [], str(e))

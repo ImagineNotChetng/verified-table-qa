@@ -54,6 +54,11 @@ def test_sql_safety():
     assert not safe_execute(conn, "WITH x AS (SELECT 1) DELETE FROM t").ok
     assert safe_execute(conn, "SELECT COUNT(*) FROM t").rows == [(3,)]  # data still there
     assert not safe_execute(conn, "SELECT nope FROM t").ok
+    big_conn = load_tables({"big": pd.DataFrame({"id": list(range(201))})})
+    res_exact = safe_execute(big_conn, "SELECT id FROM big LIMIT 200")
+    assert res_exact.ok and len(res_exact.rows) == 200
+    res_over = safe_execute(big_conn, "SELECT id FROM big")
+    assert not res_over.ok and res_over.rows == [] and "200" in res_over.error
 
 
 def test_sql_timeout():
