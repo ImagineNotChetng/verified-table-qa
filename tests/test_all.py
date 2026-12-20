@@ -54,6 +54,11 @@ def test_sql_safety():
     assert not safe_execute(conn, "WITH x AS (SELECT 1) DELETE FROM t").ok
     assert safe_execute(conn, "SELECT COUNT(*) FROM t").rows == [(3,)]  # data still there
     assert not safe_execute(conn, "SELECT nope FROM t").ok
+    big_conn = load_tables({"big": pd.DataFrame({"id": list(range(201))})})
+    res_exact = safe_execute(big_conn, "SELECT id FROM big LIMIT 200")
+    assert res_exact.ok and len(res_exact.rows) == 200
+    res_over = safe_execute(big_conn, "SELECT id FROM big")
+    assert not res_over.ok and res_over.rows == [] and "200" in res_over.error
 
 
 def test_sql_timeout():
@@ -112,6 +117,50 @@ def test_verifier():
     assert v.confidence == 0.0 and v.answer == []
     v = decide("Who?", [_cand(True, ["alice"]), _cand(True, ["bob"]), _cand(True, ["10"])], cells, 3)
     assert v.answer == ["alice"]  # a three-way tie goes to the first query
+
+    # Both answers are grounded; the first query wins a 2–2 tie.
+    tied = [_cand(True, [name]) for name in ("bob", "alice", "alice", "bob")]
+    v = decide("Who?", tied, cells, 4)
+    assert v.answer == ["bob"] and v.confidence == 0.5 and v.flags == []
+
+
+def test_abstention_threshold():
+    # The report applies the threshold to the confidence, not to the vote itself.
+    recs = [
+        {"verdict": {"confidence": confidence, "flags": []},
+         "single": {"correct": correct, "label": "correct" if correct else "wrong_value"},
+         "vote": {"correct": correct}}
+        for confidence, correct in ((0.6667, True), (0.5, False), (0.3333, True))
+    ]
+
+    at_default = compute_metrics(recs, 0.66, n_boot=20)
+    assert at_default["coverage"][0] == 1 / 3
+    assert at_default["selective_acc"][0] == 1.0
+    assert at_default["rejected_acc"] == 0.5
+
+    at_tie = compute_metrics(recs, 0.5, n_boot=20)
+    assert at_tie["coverage"][0] == 2 / 3
+    assert at_tie["selective_acc"][0] == 0.5
+    assert at_tie["rejected_acc"] == 1.0
+
+
+def test_verifier_validates_and_bounds_attempt_count():
+    question = "Who is first?"
+    cells = ["alice"]
+    agreeing = [_cand(True, ["alice"])] * 3
+    for k in (0, -1):
+        for candidates in ([], agreeing):
+            try:
+                decide(question, candidates, cells, k)
+            except ValueError as exc:
+                assert str(exc) == "k must be positive"
+            else:
+                raise AssertionError(f"expected ValueError for k={k}")
+
+    assert decide(question, agreeing, cells, 1).confidence == 1.0
+    with_failure = agreeing + [_cand(False, [])]
+    assert decide(question, with_failure, cells, 1).confidence == 0.75
+    assert decide(question, agreeing, cells, 4).confidence == 0.75
 
 
 def test_stats():
